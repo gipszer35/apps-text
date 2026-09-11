@@ -36,7 +36,7 @@ class Config:
 
     @property
     def out_dir(self):
-        return os.path.join(self.text_generator_dir, "irodalom_out")
+        return os.path.join(self.text_generator_dir, "novel_out")
 
     @property
     def novels_txt(self):
@@ -48,7 +48,7 @@ class Config:
 
     @property
     def model_file(self):
-        return os.path.join(self.out_dir, "irodalom_gpt_2.pt")
+        return os.path.join(self.out_dir, "novel_gpt_2.pt")
 
     @property
     def tokenizer_prefix(self):
@@ -71,7 +71,7 @@ def create_config() -> Config:
             drive.mount("/content/drive")
 
         root_dir = "/content/drive/MyDrive/"
-        text_generator_dir = root_dir + "TextGenerator/"
+        text_generator_dir = root_dir + "apps-text/"
         batch_size = 40
     else:
         root_dir = "./"
@@ -86,9 +86,9 @@ def create_config() -> Config:
 config = create_config()
 
 sys.path.append(config.root_dir)
-import my_common as my
+import common
 
-logger = my.create_logger()
+logger = common.create_logger()
 
 
 class SentencePieceTokenizer:
@@ -210,7 +210,7 @@ class BatchLoader:
         ix = torch.randint(len(data) - config.block_size, (config.batch_size,))
         x = torch.stack([data[i : i + config.block_size] for i in ix])
         y = torch.stack([data[i + 1 : i + config.block_size + 1] for i in ix])
-        x, y = x.to(my.DEVICE), y.to(my.DEVICE)
+        x, y = x.to(common.DEVICE), y.to(common.DEVICE)
         return x, y
 
 
@@ -355,7 +355,7 @@ class GPTLanguageModel(nn.Module):
         # idx and targets are both (B,T) tensor of integers
         tok_emb = self.token_embedding_table(idx)  # (B,T,C)
         pos_emb = self.position_embedding_table(
-            torch.arange(T, device=my.DEVICE)
+            torch.arange(T, device=common.DEVICE)
         )  # (T,C)
         x = tok_emb + pos_emb  # (B,T,C)
         x = self.blocks(x)  # (B,T,C)
@@ -394,7 +394,7 @@ class GPTTrainer:
     def __init__(self):
         self.multi_batch_loader = MultiBatchLoader()
         vocab_size = self.multi_batch_loader.tokenizer.vocab_size
-        self.model = GPTLanguageModel(vocab_size).to(my.DEVICE)
+        self.model = GPTLanguageModel(vocab_size).to(common.DEVICE)
         self.set_dropout_called = False
 
         self.optimizer = torch.optim.AdamW(
@@ -404,13 +404,13 @@ class GPTTrainer:
         self.start_step = 0
 
         if os.path.exists(config.model_file):
-            checkpoint = torch.load(config.model_file, map_location=my.DEVICE)
+            checkpoint = torch.load(config.model_file, map_location=common.DEVICE)
             self.model.load_state_dict(checkpoint["model"])
             self.optimizer.load_state_dict(checkpoint["optimizer"])
             self.start_step = checkpoint["step"]
 
         # print parameters and layers of the model
-        my.print_parameter_summary(self.model)
+        common.print_parameter_summary(self.model)
 
     def get_lr(self, step):
         # warmup
@@ -431,7 +431,7 @@ class GPTTrainer:
             style_label = "[NOVEL MODE]"
 
         print(f"\nGenerating in {style_label}")
-        context = torch.tensor([[start_token_id]], dtype=torch.long, device=my.DEVICE)
+        context = torch.tensor([[start_token_id]], dtype=torch.long, device=common.DEVICE)
 
         generated_tokens = self.model.generate(
             context, max_new_tokens=config.block_size
